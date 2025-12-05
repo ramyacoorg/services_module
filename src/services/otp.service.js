@@ -36,24 +36,32 @@ async function createOtp(mobileNormalized, purpose, rawOtp, expiryMinutes = 5) {
 }
 
 async function verifyOtp(mobileNormalized, purpose, rawOtp) {
-  const q = `SELECT * FROM otp_logs 
-             WHERE mobile_normalized=$1 
-             AND purpose=$2 
-             AND is_used=false 
-             ORDER BY created_at DESC 
-             LIMIT 1`;
-
-  const res = await queryDatabase(q, [mobileNormalized, purpose]);
-  const row = res[0];
-  if (!row) return false;
-
-  if (new Date(row.expires_at) < new Date()) return false;
-
-  const ok = await bcrypt.compare(rawOtp, row.code_hash);
-  if (!ok) return false;
-
-  await queryDatabase(`UPDATE otp_logs SET is_used=true WHERE id=$1`, [row.id]);
-  return true;
+    const q = `SELECT * FROM otp_logs 
+               WHERE mobile_normalized=$1 
+               AND purpose=$2 
+               AND is_used=false 
+               AND expires_at > NOW() 
+               ORDER BY created_at DESC 
+               LIMIT 1`;
+  
+    const res = await queryDatabase(q, [mobileNormalized, purpose]);
+    const row = res[0];
+    if (!row) {
+      console.log("OTP row not found or expired");
+      return false;
+    }
+  
+    const ok = await bcrypt.compare(rawOtp, row.code_hash);
+  
+    if (!ok) {
+      console.log("OTP mismatch");
+      return false;
+    }
+  
+    await queryDatabase(`UPDATE otp_logs SET is_used=true WHERE id=$1`, [row.id]);
+  
+    return true;
 }
+  
 
 module.exports = { createOtp, verifyOtp };
