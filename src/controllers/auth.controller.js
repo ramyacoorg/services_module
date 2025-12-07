@@ -94,23 +94,59 @@ async function verifyOtpController(req, res) {
 
 // POST /auth/refresh
 // supports cookie OR Authorization header OR body
+// async function refreshAccessToken(req, res) {
+//     try {
+//       // 1) Check cookie
+//       let refreshToken = req.cookies && req.cookies.refreshToken;
+  
+//       // 2) If not found in cookie, check Authorization header: "Bearer <token>"
+//       if (!refreshToken) {
+//         const authHeader = req.headers.authorization || req.headers.Authorization || '';
+//         if (authHeader && authHeader.startsWith('Bearer ')) {
+//           refreshToken = authHeader.split(' ')[1];
+//         }
+//       }
+  
+//       // 3) If not found, check body
+//       if (!refreshToken && req.body && req.body.refreshToken) {
+//         refreshToken = req.body.refreshToken;
+//       }
+  
+//       if (!refreshToken) {
+//         return res.status(401).json({ error: 'No refresh token provided' });
+//       }
+  
+//       const refreshHash = jwt.hashToken(refreshToken);
+  
+//       const sessionRes = await queryDatabase(
+//         `SELECT * FROM auth_sessions WHERE refresh_token_hash=$1 AND expires_at > NOW()`,
+//         [refreshHash]
+//       );
+//       const session = sessionRes.rows ? sessionRes.rows[0] : sessionRes[0];
+  
+//       if (!session) {
+//         return res.status(401).json({ error: 'Invalid refresh token' });
+//       }
+  
+//       // Optionally: rotate refresh token — issue new refresh token, delete old session
+//       // (recommended) — implement rotation to prevent replay.
+//       const newAccessToken = jwt.generateAccessToken({ userId: session.user_id });
+  
+//       return res.json({ accessToken: newAccessToken });
+//     } catch (err) {
+//       console.error('refreshAccessToken error', err);
+//       return res.status(500).json({ error: 'Internal server error' });
+//     }
+// }
+
 async function refreshAccessToken(req, res) {
     try {
-      // 1) Check cookie
-      let refreshToken = req.cookies && req.cookies.refreshToken;
-  
-      // 2) If not found in cookie, check Authorization header: "Bearer <token>"
-      if (!refreshToken) {
-        const authHeader = req.headers.authorization || req.headers.Authorization || '';
-        if (authHeader && authHeader.startsWith('Bearer ')) {
-          refreshToken = authHeader.split(' ')[1];
-        }
-      }
-  
-      // 3) If not found, check body
-      if (!refreshToken && req.body && req.body.refreshToken) {
-        refreshToken = req.body.refreshToken;
-      }
+      let refreshToken = 
+        req.cookies?.refreshToken ||
+        (req.headers.authorization?.startsWith("Bearer ") 
+          ? req.headers.authorization.split(" ")[1]
+          : null) ||
+        req.body?.refreshToken;
   
       if (!refreshToken) {
         return res.status(401).json({ error: 'No refresh token provided' });
@@ -119,25 +155,59 @@ async function refreshAccessToken(req, res) {
       const refreshHash = jwt.hashToken(refreshToken);
   
       const sessionRes = await queryDatabase(
-        `SELECT * FROM auth_sessions WHERE refresh_token_hash=$1 AND expires_at > NOW()`,
+        `SELECT * FROM auth_sessions 
+         WHERE refresh_token_hash=$1 AND expires_at > NOW()`,
         [refreshHash]
       );
-      const session = sessionRes.rows ? sessionRes.rows[0] : sessionRes[0];
   
+      const session = sessionRes[0] || sessionRes.rows?.[0];
       if (!session) {
         return res.status(401).json({ error: 'Invalid refresh token' });
       }
   
-      // Optionally: rotate refresh token — issue new refresh token, delete old session
-      // (recommended) — implement rotation to prevent replay.
+      // ---------------------------
+      // 🔐 REFRESH TOKEN ROTATION
+      // ---------------------------
+  
+      const newRefreshToken = jwt.generateRefreshToken();
+      const newRefreshHash = jwt.hashToken(newRefreshToken);
+      const newExpiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+  
+      // Delete old refresh session
+      await queryDatabase(`DELETE FROM auth_sessions WHERE id=$1`, [session.id]);
+  
+      // Insert new session
+      await queryDatabase(
+        `INSERT INTO auth_sessions (user_id, refresh_token_hash, expires_at)
+         VALUES ($1, $2, $3)`,
+        [session.user_id, newRefreshHash, newExpiresAt]
+      );
+  
+      // New access token
       const newAccessToken = jwt.generateAccessToken({ userId: session.user_id });
   
-      return res.json({ accessToken: newAccessToken });
+      // If cookie-client → set new cookie
+      if (req.cookies?.refreshToken) {
+        res.cookie("refreshToken", newRefreshToken, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "strict",
+          maxAge: 30 * 24 * 3600 * 1000,
+          path: "/",
+        });
+  
+        return res.json({ accessToken: newAccessToken });
+      }
+  
+      // For mobile → return new refresh token in JSON
+      return res.json({ accessToken: newAccessToken, refreshToken: newRefreshToken });
+  
     } catch (err) {
-      console.error('refreshAccessToken error', err);
+      console.error("refreshAccessToken error", err);
       return res.status(500).json({ error: 'Internal server error' });
     }
   }
+  
   
   
 
