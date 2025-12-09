@@ -93,7 +93,7 @@ async function verifyOtpController(req, res) {
   }
 
 // POST /auth/refresh
-// supports cookie OR Authorization header OR body
+// supports cookie or Authorization header OR body
 // async function refreshAccessToken(req, res) {
 //     try {
 //       // 1) Check cookie
