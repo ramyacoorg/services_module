@@ -25,9 +25,12 @@ jobs:
       - name: Run tests (optional)
         run: npm test || true
 
-      - name: Archive repo
-        run: tar -czf app.tar.gz --exclude=node_modules .
-
+      - name: Archive repo safely
+        run: |
+          mkdir safe_build
+          rsync -av --exclude=node_modules --exclude=.git ./ safe_build/
+          tar -czf app.tar.gz -C safe_build . 
+       
       - name: Choose environment
         id: choose
         run: |
