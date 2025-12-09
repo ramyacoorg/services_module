@@ -46,7 +46,7 @@ async function sendOtp(req, res) {
     });
   }
 
-// POST /auth/verify-otp
+// POST /auth/verify-ot
 // body: { mobile, otp, purpose, client } client optional: 'mobile'|'web'
 async function verifyOtpController(req, res) {
     try {
