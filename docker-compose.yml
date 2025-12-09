@@ -1,0 +1,32 @@
+version: "3.8"
+services:
+  app:
+    image: qa_app  # replaced by deploy script with built image tag
+    container_name: qa_app_service
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=${NODE_ENV:-qa}
+    expose:
+      - "10001"
+    networks:
+      - webnet
+
+  nginx:
+    image: nginx:stable-alpine
+    container_name: nginx_proxy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infra/nginx_whitelist.conf:/etc/nginx/whitelist.conf:ro
+    depends_on:
+      - app
+    restart: always
+    networks:
+      - webnet
+
+networks:
+  webnet:
+    driver: bridge

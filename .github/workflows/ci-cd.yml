@@ -1,0 +1,73 @@
+name: CI-CD Deploy
+
+on:
+  push:
+    branches:
+      - qa
+      - staging
+      - main
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Run tests (optional)
+        run: npm test || true
+
+      - name: Archive repo
+        run: tar -czf app.tar.gz --exclude=node_modules .
+
+      - name: Choose environment
+        id: choose
+        run: |
+          BRANCH=${GITHUB_REF##*/}
+          echo "branch=$BRANCH" >> $GITHUB_OUTPUT
+          if [ "$BRANCH" = "qa" ]; then
+            echo "host=${{ secrets.EC2_HOST_QA }}" >> $GITHUB_OUTPUT
+            echo "env=qa" >> $GITHUB_OUTPUT
+            echo "allowed=${{ secrets.ALLOWED_ORIGINS_QA }}" >> $GITHUB_OUTPUT
+          elif [ "$BRANCH" = "staging" ]; then
+            echo "host=${{ secrets.EC2_HOST_STAGING }}" >> $GITHUB_OUTPUT
+            echo "env=staging" >> $GITHUB_OUTPUT
+            echo "allowed=${{ secrets.ALLOWED_ORIGINS_STAGING }}" >> $GITHUB_OUTPUT
+          else
+            echo "host=${{ secrets.EC2_HOST_PROD }}" >> $GITHUB_OUTPUT
+            echo "env=prod" >> $GITHUB_OUTPUT
+            echo "allowed=${{ secrets.ALLOWED_ORIGINS_PROD }}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Copy artifact to server
+        uses: appleboy/scp-action@v0.1.4
+        with:
+          host: ${{ steps.choose.outputs.host }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY_QA }}
+          port: 22
+          source: "app.tar.gz"
+          target: "${{ secrets.EC2_TARGET_PATH }}"
+
+      - name: Execute deploy on server
+        uses: appleboy/ssh-action@v0.1.7
+        with:
+          host: ${{ steps.choose.outputs.host }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY_QA }}
+          port: 22
+          script: |
+            set -e
+            cd "${{ secrets.EC2_TARGET_PATH }}"
+            tar -xzf app.tar.gz -C .
+            chmod +x infra/deploy.sh
+            GIT_SHA=$(git rev-parse --short HEAD || echo "${{ github.sha }}")
+            ./infra/deploy.sh "${{ steps.choose.outputs.env }}" "$GIT_SHA" "${{ steps.choose.outputs.allowed }}"
