@@ -7,11 +7,14 @@ const { checkConnection } = require('./db/pgConnection.js')
 
 checkConnection()
 
-// mount routes here...
-// e.g., app.use('/auth', require('./routes/auth.routes'));
-const { queryDatabase } = require('./db/pgConnection.js');
+
 
 const app = require("./app");
+  
+app.get('/health', (req, res) => {
+    res.status(200).json({ status: 'ok' });
+  });
+  
 
 const PORT = process.env.PORT || 10001;
 app.listen(PORT, () => {
