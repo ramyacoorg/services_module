@@ -1,25 +1,24 @@
-name: CI-CD Deploy
+name: QA Deploy
 
 on:
   push:
     branches:
-      - qa
-      - staging
-      - main
+      - qa     # only deploy QA branch
 
 jobs:
-  build-and-deploy:
+  deploy-qa:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
-      - name: Install deps
+      - name: Install dependencies
         run: npm ci
 
       - name: Run tests (optional)
@@ -29,41 +28,23 @@ jobs:
         run: |
           mkdir safe_build
           rsync -av --exclude=node_modules --exclude=.git ./ safe_build/
-          tar -czf app.tar.gz -C safe_build . 
-       
-      - name: Choose environment
-        id: choose
-        run: |
-          BRANCH=${GITHUB_REF##*/}
-          echo "branch=$BRANCH" >> $GITHUB_OUTPUT
-          if [ "$BRANCH" = "qa" ]; then
-            echo "host=${{ secrets.EC2_HOST_QA }}" >> $GITHUB_OUTPUT
-            echo "env=qa" >> $GITHUB_OUTPUT
-            echo "allowed=${{ secrets.ALLOWED_ORIGINS_QA }}" >> $GITHUB_OUTPUT
-          elif [ "$BRANCH" = "staging" ]; then
-            echo "host=${{ secrets.EC2_HOST_STAGING }}" >> $GITHUB_OUTPUT
-            echo "env=staging" >> $GITHUB_OUTPUT
-            echo "allowed=${{ secrets.ALLOWED_ORIGINS_STAGING }}" >> $GITHUB_OUTPUT
-          else
-            echo "host=${{ secrets.EC2_HOST_PROD }}" >> $GITHUB_OUTPUT
-            echo "env=prod" >> $GITHUB_OUTPUT
-            echo "allowed=${{ secrets.ALLOWED_ORIGINS_PROD }}" >> $GITHUB_OUTPUT
-          fi
+          tar -czf app.tar.gz -C safe_build .
 
-      - name: Copy artifact to server
+      - name: Copy artifact to QA server
         uses: appleboy/scp-action@v0.1.4
         with:
-          host: ${{ steps.choose.outputs.host }}
+          host: ${{ secrets.EC2_HOST_QA }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY_QA }}
           port: 22
           source: "app.tar.gz"
           target: "${{ secrets.EC2_TARGET_PATH }}"
+          overwrite: true
 
-      - name: Execute deploy on server
+      - name: Execute deploy on QA server
         uses: appleboy/ssh-action@v0.1.7
         with:
-          host: ${{ steps.choose.outputs.host }}
+          host: ${{ secrets.EC2_HOST_QA }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY_QA }}
           port: 22
@@ -72,5 +53,4 @@ jobs:
             cd "${{ secrets.EC2_TARGET_PATH }}"
             tar -xzf app.tar.gz -C .
             chmod +x infra/deploy.sh
-            GIT_SHA=$(git rev-parse --short HEAD || echo "${{ github.sha }}")
-            ./infra/deploy.sh "${{ steps.choose.outputs.env }}" "$GIT_SHA" "${{ steps.choose.outputs.allowed }}"
+            ./infra/deploy.sh "qa" "latest" "${{ secrets.ALLOWED_ORIGINS_QA }}"
