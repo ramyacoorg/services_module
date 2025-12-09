@@ -2,7 +2,7 @@ const { createOtp, verifyOtp } = require('../services/otp.service');
 const { queryDatabase } = require('../db/pgConnection');
 const jwt = require('../utils/jwt'); // generateAccessToken, generateRefreshToken, sign/verify
 
-// POST /auth/send-otp { mobile }
+// POST /auth/send-otp
 async function sendOtp(req, res) {
     const { mobile, role, purpose } = req.body;
     const mobileNormalized = mobile.replace(/\D/g, '');
