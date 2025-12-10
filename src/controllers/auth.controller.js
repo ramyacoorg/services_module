@@ -17,10 +17,10 @@ async function sendOtp(req, res) {
     if (!user) {
       // User does not exist → Create fresh user
       const insert = await queryDatabase(
-        `INSERT INTO users (role, mobile_number, mobile_normalized)
-         VALUES ($1,$2,$3)
+        `INSERT INTO users (role, mobile_number)
+         VALUES ($1,$2)
          RETURNING *`,
-        [role, mobile, mobileNormalized]
+        [role, mobile]
       );
       user = insert[0];
     } else {
