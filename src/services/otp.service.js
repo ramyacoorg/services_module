@@ -5,35 +5,34 @@ const bcrypt = require('bcrypt');
 const { sendOTPviaMSG91 } = require('./../services/msg91.service');
 
 async function createOtp(mobileNormalized, purpose, rawOtp, expiryMinutes = 5) {
-  const codeHash = await bcrypt.hash(rawOtp, 10);
-
-  const expiresAt = new Date(Date.now() + expiryMinutes * 60 * 1000).toISOString();
-  const q = `INSERT INTO otp_logs (mobile_normalized, code_hash, purpose, expires_at) 
-             VALUES ($1,$2,$3,$4) RETURNING id`;
-
-  const res = await queryDatabase(q, [
-    mobileNormalized,
-    codeHash,
-    purpose,
-    expiresAt
-  ]);
-
-  // 💡 SEND OTP VIA MSG91
-  try {
+    const codeHash = await bcrypt.hash(rawOtp, 10);
+  
+    // ✅ native Date object
+    const expiresAt = new Date(Date.now() + expiryMinutes * 60 * 1000);
+  
+    const q = `
+      INSERT INTO otp_logs (mobile_normalized, code_hash, purpose, expires_at)
+      VALUES ($1,$2,$3,$4)
+      RETURNING id
+    `;
+  
+    const res = await queryDatabase(q, [
+      mobileNormalized,
+      codeHash,
+      purpose,
+      expiresAt
+    ]);
+  
     await sendOTPviaMSG91({
       mobile: mobileNormalized,
       otp: rawOtp,
-      templateId: process.env.MSG91_OTP_TEMPLATE_ID, // store in .env
+      templateId: process.env.MSG91_OTP_TEMPLATE_ID,
       expirySeconds: expiryMinutes * 60
     });
-  } catch (err) {
-    console.error("MSG91 OTP send failed:", err);
-    // optional: you can choose to THROW and stop login
-    // throw new Error("SMS failed, try again");
+  
+    return res[0];
   }
-
-  return res[0];
-}
+  
 
 async function verifyOtp(mobileNormalized, purpose, rawOtp) {
     const q = `SELECT * FROM otp_logs 
