@@ -51,13 +51,13 @@ async function sendOtp(req, res) {
 async function verifyOtpController(req, res) {
     try {
       const { mobile, otp, purpose, client } = req.body;
-      const mobileNormalized = String(mobile).replace(/\D/g, '');
+     const mobileNormalized = String(mobile).replace(/\D/g, '');
   
       const ok = await verifyOtp(mobileNormalized, purpose, otp);
       if (!ok) return res.status(400).json({ error: 'Invalid or expired OTP' });
   
       const userRes = await queryDatabase(`SELECT * FROM users WHERE mobile_normalized=$1`, [mobileNormalized]);
-      const user = userRes.rows ? userRes.rows[0] : userRes[0];
+      const user = userRes ? userRes[0] : userRes[0];
   
       await queryDatabase(`UPDATE users SET is_mobile_verified=true WHERE id=$1`, [user.id]);
   
