@@ -1,16 +1,15 @@
 const express = require("express");
 const app = express();
-const cookieParser = require('cookie-parser');
-
 
 app.use(express.json());
-app.use(cookieParser());
 
-// Import routes
-const authRoutes = require("./routes/auth.routes");
+// existing routes…
+const otpRoutes = require("./routes/auth.routes");
+app.use("/auth", otpRoutes);
 
-// Route mapping
-app.use("/auth", authRoutes);
+// ⭐ ADD THIS NEW ROUTE
+const vendorServiceRoutes = require("./routes/vendorService.emi.routes");
+app.use("/vendor-service", vendorServiceRoutes);
 
-// Export app
+// export app
 module.exports = app;
